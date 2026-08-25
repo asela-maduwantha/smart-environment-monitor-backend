@@ -22,21 +22,10 @@ export async function getAnalytics(deviceId: string, range: Exclude<TimeRange, '
              AVG("humidity") AS avg_humidity, MIN("humidity") AS min_humidity, MAX("humidity") AS max_humidity,
              AVG("light") AS avg_light, MIN("light") AS min_light, MAX("light") AS max_light
       FROM "SensorReading" WHERE "deviceId" = ${deviceId} AND "recordedAt" >= ${from}`,
-    // Include one pre-range sample as a baseline. On reset, the new count represents events since reboot.
     prisma.$queryRaw<MotionRow[]>`
-      WITH samples AS (
-        (SELECT "motionCount", "recordedAt", false AS in_range FROM "SensorReading"
-         WHERE "deviceId" = ${deviceId} AND "recordedAt" < ${from} ORDER BY "recordedAt" DESC LIMIT 1)
-        UNION ALL
-        (SELECT "motionCount", "recordedAt", true AS in_range FROM "SensorReading"
-         WHERE "deviceId" = ${deviceId} AND "recordedAt" >= ${from})
-      ), deltas AS (
-        SELECT "motionCount", in_range, LAG("motionCount") OVER (ORDER BY "recordedAt") AS previous
-        FROM samples
-      )
-      SELECT COALESCE(SUM(CASE WHEN NOT in_range OR previous IS NULL THEN 0
-                         WHEN "motionCount" >= previous THEN "motionCount" - previous
-                         ELSE "motionCount" END), 0)::bigint AS events FROM deltas`,
+      SELECT COALESCE(SUM("motionCount"), 0)::bigint AS events
+      FROM "SensorReading"
+      WHERE "deviceId" = ${deviceId} AND "recordedAt" >= ${from}`,
   ]);
   const row = aggregateRows[0];
   return {
@@ -47,7 +36,7 @@ export async function getAnalytics(deviceId: string, range: Exclude<TimeRange, '
   };
 }
 
-export async function getEnvironmentChart(deviceId: string, range: TimeRange) {
+export async function getEnvironmentChart(deviceId: string, range: TimeRange, includeForecast = false) {
   await assertDevice(deviceId);
   const from = rangeStart(range);
   const bucket = { '1h': '1 minute', '24h': '5 minutes', '7d': '1 hour', '30d': '6 hours' }[range];
@@ -57,5 +46,38 @@ export async function getEnvironmentChart(deviceId: string, range: TimeRange) {
     FROM "SensorReading"
     WHERE "deviceId" = ${deviceId} AND "recordedAt" >= ${from}
     GROUP BY 1 ORDER BY 1 ASC`);
-  return rows.map((row) => ({ timestamp: row.timestamp, temperature: Number(row.temperature), humidity: Number(row.humidity), light: Number(row.light) }));
+
+  const result = rows.map((row) => ({
+    timestamp: row.timestamp,
+    temperature: Number(Number(row.temperature).toFixed(1)),
+    humidity: Number(Number(row.humidity).toFixed(1)),
+    light: Number(Number(row.light).toFixed(1)),
+    isForecast: false,
+  }));
+
+  if (includeForecast && result.length >= 2) {
+    const last = result[result.length - 1];
+    const prev = result[Math.max(0, result.length - 6)];
+    if (last && prev) {
+      const timeDeltaHours = (new Date(last.timestamp).getTime() - new Date(prev.timestamp).getTime()) / (1000 * 3600);
+      const tempSlope = timeDeltaHours > 0 ? (last.temperature - prev.temperature) / timeDeltaHours : 0;
+      const humSlope = timeDeltaHours > 0 ? (last.humidity - prev.humidity) / timeDeltaHours : 0;
+
+      // Generate 4 forecast points: +15m, +30m, +45m, +60m
+      const lastDate = new Date(last.timestamp).getTime();
+      for (let step = 1; step <= 4; step++) {
+        const forecastTime = new Date(lastDate + step * 15 * 60 * 1000);
+        const hoursAhead = (step * 15) / 60;
+        result.push({
+          timestamp: forecastTime,
+          temperature: Number(Math.max(10, Math.min(45, last.temperature + tempSlope * hoursAhead)).toFixed(1)),
+          humidity: Number(Math.max(10, Math.min(99, last.humidity + humSlope * hoursAhead)).toFixed(1)),
+          light: last.light,
+          isForecast: true,
+        });
+      }
+    }
+  }
+
+  return result;
 }

@@ -15,7 +15,7 @@ interface Options { device: string; interval: number; once: boolean; alert: bool
 interface SensorState { temperature: number; humidity: number; light: number; wifiSignal: number; motionCount: number }
 
 function parseArgs(args: string[]): Options {
-  const options: Options = { device: 'ESP32_01', interval: 5000, once: false, alert: false };
+  const options: Options = { device: 'ESP32_02', interval: 5000, once: false, alert: false };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === '--once') options.once = true;
@@ -34,13 +34,15 @@ const clamp = (value: number, minimum: number, maximum: number): number => Math.
 const drift = (value: number, amount: number, minimum: number, maximum: number): number => clamp(value + (Math.random() - 0.5) * amount, minimum, maximum);
 const temperatureStatus = (value: number) => value > simulatorEnv.DEFAULT_HIGH_TEMPERATURE ? 'HIGH' : value < simulatorEnv.DEFAULT_LOW_TEMPERATURE ? 'LOW' : 'NORMAL';
 const humidityStatus = (value: number) => value > simulatorEnv.DEFAULT_HIGH_HUMIDITY ? 'HIGH' : value < simulatorEnv.DEFAULT_LOW_HUMIDITY ? 'LOW' : 'NORMAL';
-const lightStatus = (value: number) => value > simulatorEnv.DEFAULT_HIGH_LIGHT ? 'BRIGHT' : value < simulatorEnv.DEFAULT_LOW_LIGHT ? 'DARK' : 'NORMAL';
+const lightStatus = (value: number) => value >= 1 ? 'BRIGHT' : 'DARK';
 
 function nextNormal(state: SensorState): SensorState {
   return {
-    temperature: round(drift(state.temperature, 0.6, 24, 29.5)), humidity: round(drift(state.humidity, 1.5, 40, 72)),
-    light: Math.round(drift(state.light, 120, 600, 2800)), wifiSignal: Math.round(drift(state.wifiSignal, 4, -85, -35)),
-    motionCount: state.motionCount,
+    temperature: round(drift(state.temperature, 0.6, 24, 29.5)),
+    humidity: round(drift(state.humidity, 1.5, 40, 72)),
+    light: Math.random() < 0.6 ? 1 : 0, // Digital LDR: 1 = ON, 0 = OFF
+    wifiSignal: Math.round(drift(state.wifiSignal, 4, -85, -35)),
+    motionCount: Math.random() < 0.3 ? Math.floor(Math.random() * 4) + 1 : 0,
   };
 }
 

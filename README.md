@@ -19,7 +19,7 @@ DHT22 + LDR + PIR → ESP32 → HiveMQ Cloud → Render backend
 
 ## Installation and environment
 
-Requires Node.js 20+ and npm.
+Requires Node.js 20–24 and npm. Deployments are pinned to Node.js 22.22.0 with `.node-version`.
 
 ```bash
 npm install
@@ -140,10 +140,13 @@ npm start
 
 Render settings (also represented by `render.yaml`):
 
-- Build: `npm ci && npx prisma generate && npx prisma migrate deploy && npm run build`
+- Build: `npm ci --include=dev && npx prisma generate && npx prisma migrate deploy && npm run build`
 - Start: `npm start`
 - Health check: `/health`
 - Set every required environment variable from `.env.example`; set `FRONTEND_URL` to the Vercel origin.
+- If the service was created manually in the Render dashboard, dashboard commands override `render.yaml`. Copy the build/start commands above into **Settings**, set `NODE_VERSION=22.22.0`, and leave **Root Directory** empty when this repository contains the backend at its root.
+
+`npm start` has a `prestart` safeguard that compiles TypeScript before launching `dist/server.js`. The build command still compiles during the build phase so deployment failures are detected before Render replaces the running instance.
 
 The service listens on `0.0.0.0`, maintains one reconnecting MQTT client, checks stale devices every 30 seconds, and gracefully closes HTTP, MQTT, and Prisma on SIGINT/SIGTERM.
 

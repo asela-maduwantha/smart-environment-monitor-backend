@@ -23,8 +23,10 @@ function violations(payload: TelemetryPayload, settings: DeviceSetting): Violati
   if (payload.temperature < lowTemperature) result.push({ type: AlertType.LOW_TEMPERATURE, value: payload.temperature, threshold: lowTemperature, message: 'Temperature fell below the configured low threshold.' });
   if (payload.humidity > highHumidity) result.push({ type: AlertType.HIGH_HUMIDITY, value: payload.humidity, threshold: highHumidity, message: 'Humidity exceeded the configured high threshold.' });
   if (payload.humidity < lowHumidity) result.push({ type: AlertType.LOW_HUMIDITY, value: payload.humidity, threshold: lowHumidity, message: 'Humidity fell below the configured low threshold.' });
-  if (payload.light > highLight) result.push({ type: AlertType.HIGH_LIGHT, value: payload.light, threshold: highLight, message: 'Light exceeded the configured high threshold.' });
-  if (payload.light < lowLight) result.push({ type: AlertType.LOW_LIGHT, value: payload.light, threshold: lowLight, message: 'Light fell below the configured low threshold.' });
+  if (payload.light > 1) {
+    if (payload.light > highLight) result.push({ type: AlertType.HIGH_LIGHT, value: payload.light, threshold: highLight, message: 'Light intensity exceeded the configured high threshold.' });
+    if (payload.light < lowLight) result.push({ type: AlertType.LOW_LIGHT, value: payload.light, threshold: lowLight, message: 'Light intensity fell below the configured low threshold.' });
+  }
   return result;
 }
 
